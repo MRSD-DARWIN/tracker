@@ -6,9 +6,9 @@
 <title>Darwin WBS Tracker</title>
 <style>
 :root{--bg:#f7f6f3;--panel:#fff;--soft:#f1efe8;--line:rgba(0,0,0,.09);--line2:rgba(0,0,0,.16);--tx:#1f1e1c;--tx2:#5f5e5a;--tx3:#8a8880;
---acc:#185fa5;--accbg:#e6f1fb;--red:#c23b3a;--redbg:#fcebeb;--grn:#3b6d11;--grnbg:#eaf3de}
+--acc:#185fa5;--accbg:#e6f1fb;--red:#c23b3a;--redbg:#fcebeb;--grn:#3b6d11;--grnbg:#eaf3de;--amb:#a2620c;--ambbg:#faeeda}
 @media (prefers-color-scheme:dark){:root{--bg:#171716;--panel:#1f1f1d;--soft:#2a2a28;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
---tx:#ecebe6;--tx2:#b4b2a9;--tx3:#888780;--acc:#85b7eb;--accbg:#0c2c4c;--red:#f09595;--redbg:#4a1818;--grn:#97c459;--grnbg:#1f3308}}
+--tx:#ecebe6;--tx2:#b4b2a9;--tx3:#888780;--acc:#85b7eb;--accbg:#0c2c4c;--red:#f09595;--redbg:#4a1818;--grn:#97c459;--grnbg:#1f3308;--amb:#efb85a;--ambbg:#40280a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;align-items:center;gap:10px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
@@ -40,6 +40,16 @@ main{padding:0 22px 40px}
 .av{width:22px;height:22px;border-radius:50%;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--tx2);overflow:hidden;flex:none;border:2px solid var(--panel)}
 .av img{width:100%;height:100%}
 .av.owner{box-shadow:0 0 0 1.5px var(--acc)}
+.av.work{box-shadow:0 0 0 1.5px var(--grn)}
+.own{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:1px 8px 1px 2px;border-radius:999px;background:var(--accbg);color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);white-space:nowrap}
+.own .av{width:18px;height:18px;border-width:1px;font-size:9px}
+.own.none{background:var(--ambbg);color:var(--amb);border-color:color-mix(in srgb,var(--amb) 35%,transparent);padding-left:8px}
+.wk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:1px 4px 1px 7px;border-radius:999px;background:var(--grnbg);color:var(--grn);white-space:nowrap}
+.wk .dot,.legend .dot{width:7px;height:7px;border-radius:50%;background:var(--grn);display:inline-block}
+.wk .av{width:18px;height:18px;border-width:1px;font-size:9px}
+.legend{display:inline-flex;gap:12px;align-items:center;font-size:12px;color:var(--tx2)}
+.legend .sw{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--accbg);box-shadow:0 0 0 1.5px var(--acc)}
+.role{font-size:11px;color:var(--tx3);display:block}
 .stack{display:inline-flex}.stack .av+.av{margin-left:-7px}
 .center{max-width:440px;margin:12vh auto;text-align:center;padding:0 16px}
 .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;z-index:9}
@@ -150,8 +160,8 @@ async function loadAll() {
 function setStatus(id, status) {
   const x = S.byId[id];
   const jobs = [db.from('wbs').update({ status }).eq('id', id)];
-  // Moving someone else's WBS into "Working on it" adds you to it.
-  if (status === 'in_progress' && x.owner_id !== S.me && !contribOf(id).includes(S.me))
+  // Moving a WBS into "Working on it" marks you as working on it (owner included).
+  if (status === 'in_progress' && !contribOf(id).includes(S.me))
     jobs.push(db.from('contributors').insert({ wbs_id: id, member_id: S.me }));
   return run(Promise.all(jobs).then(r => r.find(x => x.error) || {}));
 }
@@ -177,6 +187,7 @@ function render() {
     const q = S.q.trim().toLowerCase();
     const list = cur[2].filter(x => !q || `${x.id} ${x.title} ${name(x.owner_id)} ${S.byId[x.parent_id]?.title || ''}`.toLowerCase().includes(q));
     html += `<div class="tools"><input id="q" placeholder="Search id, title, owner" value="${esc(S.q)}" style="width:260px">
+      <span class="legend"><span><span class="sw"></span> Owner</span><span><span class="dot"></span> Working on it now</span></span>
       <span class="faint">Drag a card to another column, or click it for details.</span></div><main><div class="board">`
       + COLS.map(([st, label]) => {
         const items = list.filter(x => x.status === st);
@@ -189,13 +200,17 @@ function render() {
 
 function card(x) {
   const parent = S.byId[x.parent_id];
-  const people = [x.owner_id, ...contribOf(x.id).filter(m => m !== x.owner_id)].filter(Boolean);
+  const working = contribOf(x.id);
+  const first = id => esc(name(id).split(/\s+/)[0]);
   const nb = blockersOf(x.id).length, nc = S.comments.filter(c => c.wbs_id === x.id && c.kind === 'comment').length;
   return `<div class="card" draggable="true" data-id="${esc(x.id)}">
     <div class="meta">${esc(x.id)}${parent && parent.id !== x.subsystem_id ? ' · ' + esc(parent.title) : ''}</div>
     <div class="t">${esc(x.title)}</div>
-    <div class="row"><span class="stack">${people.map(m => av(m, m === x.owner_id ? 'owner' : '')).join('')}</span>
-      ${x.owner_id ? '' : '<span class="pill">unassigned</span>'}<span class="sp"></span>
+    <div class="row">
+      ${x.owner_id ? `<span class="own" title="Owner: ${esc(name(x.owner_id))}">${av(x.owner_id)}${first(x.owner_id)}</span>`
+                   : '<span class="own none" title="Nobody owns this yet">No owner</span>'}
+      ${working.length ? `<span class="wk" title="Working on it now: ${esc(working.map(name).join(', '))}"><span class="dot"></span>Working<span class="stack">${working.map(m => av(m)).join('')}</span></span>` : ''}
+      <span class="sp"></span>
       ${nc ? `<span class="faint">💬 ${nc}</span>` : ''}
       ${nb ? `<span class="pill red">${nb} blocker${nb > 1 ? 's' : ''}</span>` : ''}</div></div>`;
 }
@@ -206,7 +221,7 @@ function feedLine(a) {
   const who = `<b>${esc(S.members[a.actor_id]?.name || 'Someone')}</b>`;
   const text = {
     status: `${who} moved ${link} to <b>${esc(statusLabel(d.to))}</b>`,
-    owner: `${who} made ${esc(name(d.to))} the owner of ${link}`,
+    owner: d.to ? `${who} made ${esc(name(d.to))} the owner of ${link}` : `${who} removed the owner of ${link}`,
     join: `${who} joined ${link}`,
     leave: `${who} left ${link}`,
     comment: `${who} commented on ${link}`,
@@ -245,11 +260,11 @@ function drawer() {
 
     <h4>People</h4>
     <div class="dl">
-      <dt>Owner</dt><dd><select id="owner"><option value="">Unassigned</option>
+      <dt>Owner<span class="role">Accountable for it</span></dt><dd><select id="owner"><option value="">No owner</option>
         ${Object.values(S.members).map(m => `<option value="${esc(m.id)}" ${m.id === x.owner_id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></dd>
-      <dt>Working on it</dt><dd class="row">${contribs.map(m => av(m) + esc(name(m))).join(' &nbsp;') || '<span class="faint">Nobody has joined</span>'}</dd>
+      <dt>Working on it now<span class="role">Anyone, owner included</span></dt><dd class="row">${contribs.map(m => `<span class="wk"><span class="dot"></span>${esc(name(m))}${m === x.owner_id ? ' (owner)' : ''}</span>`).join(' ') || '<span class="faint">Nobody right now</span>'}</dd>
     </div>
-    <div style="margin-top:10px"><button data-act="${joined ? 'leave' : 'join'}" class="${joined ? '' : 'primary'}">${joined ? 'Leave' : 'Join this WBS'}</button></div>
+    <div style="margin-top:10px"><button data-act="${joined ? 'leave' : 'join'}" class="${joined ? '' : 'primary'}">${joined ? "I'm not working on this now" : "I'm working on this"}</button></div>
 
     <h4>Details</h4>
     <div class="dl">
