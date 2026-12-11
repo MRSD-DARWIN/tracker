@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darwin WBS Tracker</title>
+<style>
+:root{--bg:#f7f6f3;--panel:#fff;--soft:#f1efe8;--line:rgba(0,0,0,.09);--line2:rgba(0,0,0,.16);--tx:#1f1e1c;--tx2:#5f5e5a;--tx3:#8a8880;
+--acc:#185fa5;--accbg:#e6f1fb;--red:#c23b3a;--redbg:#fcebeb;--grn:#3b6d11;--grnbg:#eaf3de}
+@media (prefers-color-scheme:dark){:root{--bg:#171716;--panel:#1f1f1d;--soft:#2a2a28;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
+--tx:#ecebe6;--tx2:#b4b2a9;--tx3:#888780;--acc:#85b7eb;--accbg:#0c2c4c;--red:#f09595;--redbg:#4a1818;--grn:#97c459;--grnbg:#1f3308}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0}
+.sp{flex:1}
+button{font:inherit;font-size:13px;background:var(--panel);color:var(--tx);border:1px solid var(--line2);border-radius:8px;padding:5px 11px;cursor:pointer}
+button:hover{background:var(--soft)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+input,select,textarea{font:inherit;font-size:13px;background:var(--panel);color:var(--tx);border:1px solid var(--line2);border-radius:8px;padding:6px 9px}
+.tabs{display:flex;gap:4px;padding:12px 22px 0;flex-wrap:wrap}
+.tab{border:0;background:none;color:var(--tx2)}
+.tab.on{background:var(--panel);color:var(--tx);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.tab .n{font-size:11px;color:var(--tx3);margin-left:5px}
+.tab .b{font-size:11px;color:var(--red);margin-left:5px}
+.tools{display:flex;gap:10px;padding:12px 22px;align-items:center;flex-wrap:wrap}
+main{padding:0 22px 40px}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.col{background:var(--soft);border-radius:12px;padding:10px;min-height:240px}
+.col.over{outline:2px dashed var(--acc)}
+.col h2{font-size:12.5px;margin:2px 4px 10px;color:var(--tx2);font-weight:600;display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px;cursor:pointer}
+.card:hover{border-color:var(--line2)}
+.card .meta{font-size:11.5px;color:var(--tx3)}
+.card .t{margin:2px 0 8px;font-weight:500}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pill{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--tx2);white-space:nowrap}
+.pill.red{background:var(--redbg);color:var(--red)}
+.pill.grn{background:var(--grnbg);color:var(--grn)}
+.av{width:22px;height:22px;border-radius:50%;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--tx2);overflow:hidden;flex:none;border:2px solid var(--panel)}
+.av img{width:100%;height:100%}
+.av.owner{box-shadow:0 0 0 1.5px var(--acc)}
+.stack{display:inline-flex}.stack .av+.av{margin-left:-7px}
+.center{max-width:440px;margin:12vh auto;text-align:center;padding:0 16px}
+.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;z-index:9}
+.drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--panel);border-left:1px solid var(--line2);padding:18px 22px 40px;overflow:auto;transform:translateX(100%);transition:transform .18s;z-index:10}
+.open .drawer-bg{display:block}.open .drawer{transform:none}
+.drawer h3{margin:8px 0 6px;font-size:18px}
+.drawer h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:22px 0 8px}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button.on{background:var(--tx);color:var(--panel);border-color:var(--tx)}
+.dl{display:grid;grid-template-columns:110px 1fr;gap:5px 12px;font-size:13px}.dl dt{color:var(--tx2)}.dl dd{margin:0}
+.dl ul{margin:0;padding-left:16px}
+.cm{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.cm.blocker{border-left:3px solid var(--red)}
+.cm.resolved{border-left-color:var(--grn)}.cm.resolved .body{color:var(--tx2)}
+.cm .h{font-size:12px;color:var(--tx3);display:flex;gap:6px;align-items:center;margin-bottom:4px}
+.cm .h button{padding:1px 8px;font-size:12px}
+.cm .body{white-space:pre-wrap}
+.feed div{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.muted{color:var(--tx2)}.faint{color:var(--tx3);font-size:12px}
+a{color:var(--acc);cursor:pointer;text-decoration:none}a:hover{text-decoration:underline}
+@media (max-width:820px){.board{grid-template-columns:1fr}header,.tabs,.tools,main{padding-left:12px;padding-right:12px}}
+</style>
+</head>
+<body>
+<header><h1>Darwin WBS</h1><span class="sp"></span><span id="who" class="row"></span></header>
+<div id="app"><div class="center muted">Loading...</div></div>
+<div id="wrap"><div class="drawer-bg" data-act="close"></div><div class="drawer" id="drawer"></div></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+const db = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
+const COLS = [['not_started', 'Not started'], ['in_progress', 'Working on it'], ['done', 'Done']];
+const S = { me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
+const $app = document.getElementById('app'), $drawer = document.getElementById('drawer'), $wrap = document.getElementById('wrap');
+try { S.tab = localStorage.getItem('tab') || 'all'; } catch {}
+
+// ---------- helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = ts => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const statusLabel = st => (COLS.find(c => c[0] === st) || [, st])[1];
+const isWP = x => x.id.includes('.') && !S.kids[x.id];          // work package = leaf element
+const contribOf = id => S.contrib.filter(c => c.wbs_id === id).map(c => c.member_id);
+const blockersOf = id => S.comments.filter(c => c.wbs_id === id && c.kind === 'blocker' && !c.resolved_at);
+const isMine = x => x.owner_id === S.me || contribOf(x.id).includes(S.me);
+const name = id => S.members[id]?.name || 'Unassigned';
+function av(id, cls = '') {
+  const m = S.members[id]; if (!m) return '';
+  const initials = esc(m.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2));
+  const inner = m.github ? `<img src="https://github.com/${encodeURIComponent(m.github)}.png?size=44" alt="" onerror="this.replaceWith('${initials}')">`
+                         : initials;
+  return `<span class="av ${cls}" title="${esc(m.name)}">${inner}</span>`;
+}
+async function run(request) {
+  const { error } = await request;
+  if (error) alert(error.message);
+  await loadAll();
+}
+
+// ---------- auth ----------
+async function start() {
+  const { data: { session } } = await db.auth.getSession();   // also finishes the GitHub redirect
+  if (location.search.includes('code=')) history.replaceState(null, '', location.pathname);
+  if (!session) {
+    $app.innerHTML = `<div class="center"><h2>Darwin WBS tracker</h2>
+      <p class="muted">Sign in with the GitHub account the team has on file.</p>
+      <button class="primary" data-act="signin">Sign in with GitHub</button></div>`;
+    return;
+  }
+  const meta = session.user.user_metadata || {};
+  const gh = meta.user_name || meta.preferred_username || session.user.email;
+  document.getElementById('who').innerHTML = `<span class="faint">@${esc(gh)}</span><button data-act="signout">Sign out</button>`;
+  const { data: me } = await db.rpc('current_member_id');
+  if (!me) {
+    $app.innerHTML = `<div class="center"><p>@${esc(gh)} isn't on the Darwin team list.</p>
+      <p class="faint">Ask the PM to add your GitHub username to the members table.</p></div>`;
+    return;
+  }
+  S.me = me;
+  await loadAll();
+  let t;
+  db.channel('tracker').on('postgres_changes', { event: '*', schema: 'public' }, () => {
+    clearTimeout(t); t = setTimeout(loadAll, 300);   // batch bursts of changes into one reload
+  }).subscribe();
+}
+
+// ---------- data ----------
+async function loadAll() {
+  const res = await Promise.all([
+    db.from('members').select('*').order('name'),
+    db.from('wbs').select('*').order('sort_order'),
+    db.from('contributors').select('*'),
+    db.from('comments').select('*').order('created_at'),
+    db.from('activity').select('*').order('created_at', { ascending: false }).limit(80),
+  ]);
+  const bad = res.find(r => r.error);
+  if (bad) { $app.innerHTML = `<div class="center">Couldn't load: ${esc(bad.error.message)}</div>`; return; }
+  const [m, w, c, cm, a] = res.map(r => r.data);
+  S.members = Object.fromEntries(m.map(x => [x.id, x]));
+  S.wbs = w; S.byId = Object.fromEntries(w.map(x => [x.id, x]));
+  S.kids = {}; for (const x of w) if (x.parent_id) (S.kids[x.parent_id] ||= []).push(x.id);
+  S.contrib = c; S.comments = cm; S.activity = a;
+  render();
+}
+
+function setStatus(id, status) {
+  const x = S.byId[id];
+  const jobs = [db.from('wbs').update({ status }).eq('id', id)];
+  // Moving someone else's WBS into "Working on it" adds you to it.
+  if (status === 'in_progress' && x.owner_id !== S.me && !contribOf(id).includes(S.me))
+    jobs.push(db.from('contributors').insert({ wbs_id: id, member_id: S.me }));
+  return run(Promise.all(jobs).then(r => r.find(x => x.error) || {}));
+}
+
+// ---------- board ----------
+function render() {
+  const subs = S.wbs.filter(x => x.id === x.subsystem_id);
+  const wps = S.wbs.filter(isWP);
+  const tabs = [['all', 'All', wps], ['mine', 'My work', wps.filter(isMine)],
+    ...subs.map(s => [s.id, s.title, wps.filter(x => x.subsystem_id === s.id)]), ['activity', 'Activity', null]];
+  const cur = tabs.find(t => t[0] === S.tab) || tabs[0];
+
+  let html = '<div class="tabs">' + tabs.map(([id, label, list]) => {
+    const open = list ? list.filter(x => x.status !== 'done').length : 0;
+    const blk = list ? list.reduce((n, x) => n + blockersOf(x.id).length, 0) : 0;
+    return `<button class="tab ${id === cur[0] ? 'on' : ''}" data-tab="${esc(id)}">${esc(label)}`
+      + (list ? `<span class="n">${open}</span>` : '') + (blk ? `<span class="b">● ${blk}</span>` : '') + '</button>';
+  }).join('') + '</div>';
+
+  if (cur[0] === 'activity') {
+    html += `<main style="padding-top:14px"><div class="feed">${S.activity.map(feedLine).join('') || '<p class="faint">No activity yet.</p>'}</div></main>`;
+  } else {
+    const q = S.q.trim().toLowerCase();
+    const list = cur[2].filter(x => !q || `${x.id} ${x.title} ${name(x.owner_id)} ${S.byId[x.parent_id]?.title || ''}`.toLowerCase().includes(q));
+    html += `<div class="tools"><input id="q" placeholder="Search id, title, owner" value="${esc(S.q)}" style="width:260px">
+      <span class="faint">Drag a card to another column, or click it for details.</span></div><main><div class="board">`
+      + COLS.map(([st, label]) => {
+        const items = list.filter(x => x.status === st);
+        return `<div class="col" data-col="${st}"><h2>${label}<span class="sp"></span>${items.length}</h2>${items.map(card).join('')}</div>`;
+      }).join('') + '</div></main>';
+  }
+  $app.innerHTML = html;
+  if (S.open) drawer();
+}
+
+function card(x) {
+  const parent = S.byId[x.parent_id];
+  const people = [x.owner_id, ...contribOf(x.id).filter(m => m !== x.owner_id)].filter(Boolean);
+  const nb = blockersOf(x.id).length, nc = S.comments.filter(c => c.wbs_id === x.id && c.kind === 'comment').length;
+  return `<div class="card" draggable="true" data-id="${esc(x.id)}">
+    <div class="meta">${esc(x.id)}${parent && parent.id !== x.subsystem_id ? ' · ' + esc(parent.title) : ''}</div>
+    <div class="t">${esc(x.title)}</div>
+    <div class="row"><span class="stack">${people.map(m => av(m, m === x.owner_id ? 'owner' : '')).join('')}</span>
+      ${x.owner_id ? '' : '<span class="pill">unassigned</span>'}<span class="sp"></span>
+      ${nc ? `<span class="faint">💬 ${nc}</span>` : ''}
+      ${nb ? `<span class="pill red">${nb} blocker${nb > 1 ? 's' : ''}</span>` : ''}</div></div>`;
+}
+
+function feedLine(a) {
+  const w = S.byId[a.wbs_id], d = a.detail || {};
+  const link = `<a data-goto="${esc(a.wbs_id)}">${esc(a.wbs_id)} ${esc(w?.title || '')}</a>`;
+  const who = `<b>${esc(S.members[a.actor_id]?.name || 'Someone')}</b>`;
+  const text = {
+    status: `${who} moved ${link} to <b>${esc(statusLabel(d.to))}</b>`,
+    owner: `${who} made ${esc(name(d.to))} the owner of ${link}`,
+    join: `${who} joined ${link}`,
+    leave: `${who} left ${link}`,
+    comment: `${who} commented on ${link}`,
+    blocker: `${who} raised a blocker on ${link}`,
+    resolve: `${who} resolved a blocker on ${link}`,
+    reopen: `${who} reopened a blocker on ${link}`,
+  }[a.action] || `${who} ${esc(a.action)} ${link}`;
+  return `<div>${text} <span class="faint">${when(a.created_at)}</span></div>`;
+}
+
+// ---------- detail drawer ----------
+function drawer() {
+  const x = S.byId[S.open];
+  if (!x) return closeDrawer();
+  // keep a half-written comment across live refreshes
+  const draft = { body: document.getElementById('cbody')?.value || '', blk: document.getElementById('cblk')?.checked || false,
+                  wait: document.getElementById('cwait')?.value || '' };
+  const sub = S.byId[x.subsystem_id], par = S.byId[x.parent_id];
+  const contribs = contribOf(x.id), joined = contribs.includes(S.me);
+  const d = x.details || {};
+  const list = v => Array.isArray(v) ? `<ul>${v.map(i => `<li>${esc(typeof i === 'object' ? JSON.stringify(i) : i)}</li>`).join('')}</ul>` : esc(v);
+  const deps = (x.depends_on || []).map(dep => {
+    const id = dep.split(':')[0];
+    return S.byId[id] ? `<a data-goto="${esc(id)}">${esc(dep)}</a> <span class="faint">${esc(S.byId[id].title)}</span>` : esc(dep);
+  }).join('<br>');
+  const kids = S.kids[x.id] || [];
+
+  $drawer.innerHTML = `
+    <div class="row"><span class="pill">${esc(x.id)}</span>
+      <span class="faint">${esc(sub?.title || '')}${par && par !== sub && par.id !== '1' ? ' › ' + esc(par.title) : ''}</span>
+      <span class="sp"></span><button data-act="close">✕</button></div>
+    <h3>${esc(x.title)}</h3>
+    ${x.description ? `<p class="muted">${esc(x.description)}</p>` : ''}
+    ${kids.length ? `<h4>Contains</h4>${kids.map(k => `<div><a data-goto="${esc(k)}">${esc(k)} ${esc(S.byId[k].title)}</a></div>`).join('')}` : `
+    <div class="seg">${COLS.map(([st, l]) => `<button data-status="${st}" class="${x.status === st ? 'on' : ''}">${l}</button>`).join('')}</div>
+
+    <h4>People</h4>
+    <div class="dl">
+      <dt>Owner</dt><dd><select id="owner"><option value="">Unassigned</option>
+        ${Object.values(S.members).map(m => `<option value="${esc(m.id)}" ${m.id === x.owner_id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></dd>
+      <dt>Working on it</dt><dd class="row">${contribs.map(m => av(m) + esc(name(m))).join(' &nbsp;') || '<span class="faint">Nobody has joined</span>'}</dd>
+    </div>
+    <div style="margin-top:10px"><button data-act="${joined ? 'leave' : 'join'}" class="${joined ? '' : 'primary'}">${joined ? 'Leave' : 'Join this WBS'}</button></div>
+
+    <h4>Details</h4>
+    <div class="dl">
+      ${x.milestone ? `<dt>Milestone</dt><dd>${esc(x.milestone)}</dd>` : ''}
+      <dt>Started</dt><dd>${esc(x.actual_start || 'Not yet')}</dd>
+      <dt>Finished</dt><dd>${esc(x.actual_finish || 'Not yet')}</dd>
+      ${d.effort_hours ? `<dt>Effort</dt><dd>${esc(d.effort_hours)} h</dd>` : ''}
+      ${deps ? `<dt>Depends on</dt><dd>${deps}</dd>` : ''}
+      ${d.products ? `<dt>Products</dt><dd>${list(d.products)}</dd>` : ''}
+      ${d.issues ? `<dt>Notes</dt><dd>${list(d.issues)}</dd>` : ''}
+    </div>
+
+    <h4>Comments and blockers</h4>
+    ${S.comments.filter(c => c.wbs_id === x.id).map(comment).join('') || '<p class="faint">Nothing yet.</p>'}
+    <textarea id="cbody" rows="3" style="width:100%" placeholder="Add a comment, or describe what's blocking you">${esc(draft.body)}</textarea>
+    <div class="row" style="margin-top:6px">
+      <label class="row"><input type="checkbox" id="cblk" ${draft.blk ? 'checked' : ''}> Blocker</label>
+      <input id="cwait" list="wbsids" placeholder="Waiting on WBS id (optional)" value="${esc(draft.wait)}" style="flex:1;min-width:160px">
+      <button class="primary" data-act="post">Post</button></div>
+    <datalist id="wbsids">${S.wbs.filter(isWP).map(w => `<option value="${esc(w.id)}">${esc(w.title)}</option>`).join('')}</datalist>`}`;
+  $wrap.classList.add('open');
+}
+
+function comment(c) {
+  const blk = c.kind === 'blocker';
+  return `<div class="cm ${blk ? 'blocker' : ''} ${c.resolved_at ? 'resolved' : ''}">
+    <div class="h">${av(c.author_id)}<b>${esc(S.members[c.author_id]?.name || 'Former member')}</b><span>${when(c.created_at)}</span>
+      ${blk ? `<span class="pill ${c.resolved_at ? 'grn' : 'red'}">${c.resolved_at ? 'resolved' : 'blocker'}</span>` : ''}<span class="sp"></span>
+      ${blk ? `<button data-resolve="${c.id}" data-val="${c.resolved_at ? '' : '1'}">${c.resolved_at ? 'Reopen' : 'Resolve'}</button>` : ''}
+      ${c.author_id === S.me ? `<button data-del="${c.id}" title="Delete">✕</button>` : ''}</div>
+    <div class="body">${esc(c.body)}</div>
+    ${c.waiting_on ? `<div class="faint">Waiting on <a data-goto="${esc(c.waiting_on)}">${esc(c.waiting_on)} ${esc(S.byId[c.waiting_on]?.title || '')}</a></div>` : ''}
+    ${c.resolved_at ? `<div class="faint">Resolved by ${esc(name(c.resolved_by))}, ${when(c.resolved_at)}</div>` : ''}</div>`;
+}
+
+function closeDrawer() { S.open = null; $wrap.classList.remove('open'); }
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del]');
+  if (!t) return;
+  const id = S.open;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; try { localStorage.setItem('tab', S.tab); } catch {} render(); }
+  else if (t.dataset.id || t.dataset.goto) { S.open = t.dataset.id || t.dataset.goto; drawer(); }
+  else if (t.dataset.status) setStatus(id, t.dataset.status);
+  else if (t.dataset.resolve) run(db.from('comments').update({ resolved_at: t.dataset.val ? new Date().toISOString() : null }).eq('id', t.dataset.resolve));
+  else if (t.dataset.del) { if (confirm('Delete this comment?')) run(db.from('comments').delete().eq('id', t.dataset.del)); }
+  else switch (t.dataset.act) {
+    case 'signin': db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } }); break;
+    case 'signout': db.auth.signOut().then(() => location.reload()); break;
+    case 'close': closeDrawer(); break;
+    case 'join': run(db.from('contributors').insert({ wbs_id: id, member_id: S.me })); break;
+    case 'leave': run(db.from('contributors').delete().eq('wbs_id', id).eq('member_id', S.me)); break;
+    case 'post': {
+      const body = document.getElementById('cbody').value.trim();
+      const wait = document.getElementById('cwait').value.trim();
+      if (!body) return;
+      if (wait && !S.byId[wait]) return alert(`There's no WBS with id ${wait}.`);
+      const row = { wbs_id: id, body, kind: document.getElementById('cblk').checked ? 'blocker' : 'comment', waiting_on: wait || null };
+      document.getElementById('cbody').value = ''; document.getElementById('cwait').value = ''; document.getElementById('cblk').checked = false;
+      run(db.from('comments').insert(row));
+    }
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'owner') run(db.from('wbs').update({ owner_id: e.target.value || null }).eq('id', S.open));
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'q') return;
+  S.q = e.target.value; render();
+  const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+document.addEventListener('dragstart', e => { const c = e.target.closest?.('.card'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
+document.addEventListener('dragover', e => { const col = e.target.closest?.('.col'); if (col) { e.preventDefault(); col.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const col = e.target.closest?.('.col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('over'); });
+document.addEventListener('drop', e => {
+  const col = e.target.closest?.('.col'); if (!col) return;
+  e.preventDefault(); col.classList.remove('over');
+  const id = e.dataTransfer.getData('text/plain');
+  if (S.byId[id] && S.byId[id].status !== col.dataset.col) setStatus(id, col.dataset.col);
+});
+
+start();
+</script>
+</body>
+</html>
