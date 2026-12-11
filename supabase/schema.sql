@@ -2,7 +2,7 @@
 -- Run once in the Supabase SQL Editor on a fresh project, then run seed.sql (made by tools/import_yaml.py).
 --
 -- Who can do what (enforced here, not in the page, because the page and its key are public):
---   Only signed-in GitHub users whose username is in `members` can read or change anything.
+--   Only signed-in GitHub users whose username is in the members table can read or change anything.
 --   Any member can move any WBS, change its owner, and add new WBS elements.
 --   You can only join or leave a WBS as yourself, and only delete your own comments.
 --   Any member can resolve or reopen a blocker. The activity log is written by triggers only.
