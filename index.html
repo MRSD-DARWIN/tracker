@@ -81,6 +81,22 @@ main{padding:0 22px 40px}
 .tleaf.done{background:var(--grnbg);border-color:color-mix(in srgb,var(--grn) 45%,transparent);color:var(--grn)}
 .tleaf.done .sd{background:var(--grn)}.tleaf.done .tid{color:var(--grn)}
 .tleaf .av{width:18px;height:18px;border-width:1px;font-size:9px}
+.plan{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:18px;padding:18px 22px 40px;align-items:start}
+.plan .card2{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.plan>.card2:first-child{position:sticky;top:70px}
+.plan h2{font-size:15px;margin:0 0 4px}
+.plan form label{display:block;font-size:12px;color:var(--tx2);margin:12px 0 4px}
+.plan form input,.plan form select,.plan form textarea{width:100%}
+.plan .hint{font-size:11.5px;color:var(--tx3);margin-top:3px}
+.plan .ok{color:var(--grn);font-size:12.5px;margin-top:10px}
+.prow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line);font-size:13px}
+.prow:hover{background:var(--soft)}
+.prow .pid{color:var(--tx3);font-size:12px;min-width:64px}
+.prow .pt{flex:1;min-width:0;cursor:pointer}
+.prow.grp .pt{font-weight:600}
+.prow .del{padding:2px 8px;font-size:12px;color:var(--red);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
+.prow .add{padding:2px 8px;font-size:12px}
+@media (max-width:900px){.plan{grid-template-columns:1fr}}
 .tlegend{display:flex;gap:14px;font-size:12px;color:var(--tx2);padding:12px 22px 0;flex-wrap:wrap}
 .tlegend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
 .stack{display:inline-flex}.stack .av+.av{margin-left:-7px}
@@ -108,7 +124,7 @@ a{color:var(--acc);cursor:pointer;text-decoration:none}a:hover{text-decoration:u
 </style>
 </head>
 <body>
-<header><h1>Darwin WBS</h1><nav class="views"><a href="#board" data-view="board">Board</a><a href="#tree" data-view="tree">Tree</a></nav><span class="sp"></span><span id="who" class="row"></span></header>
+<header><h1>Darwin WBS</h1><nav class="views"><a href="#board" data-view="board">Board</a><a href="#tree" data-view="tree">Tree</a><a href="#plan" data-view="plan">Edit plan</a></nav><span class="sp"></span><span id="who" class="row"></span></header>
 <div id="app"><div class="center muted">Loading...</div></div>
 <div id="wrap"><div class="drawer-bg" data-act="close"></div><div class="drawer" id="drawer"></div></div>
 
@@ -121,8 +137,9 @@ const COLS = [['not_started', 'Not started'], ['in_progress', 'Working on it'], 
 const S = { me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
 const $app = document.getElementById('app'), $drawer = document.getElementById('drawer'), $wrap = document.getElementById('wrap');
 try { S.tab = localStorage.getItem('tab') || 'all'; } catch {}
-S.view = location.hash === '#tree' ? 'tree' : 'board';
-addEventListener('hashchange', () => { S.view = location.hash === '#tree' ? 'tree' : 'board'; if (S.me) render(); });
+const viewFromHash = () => ({ '#tree': 'tree', '#plan': 'plan' })[location.hash] || 'board';
+S.view = viewFromHash();
+addEventListener('hashchange', () => { S.view = viewFromHash(); if (S.me) render(); });
 
 // ---------- helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -205,6 +222,13 @@ function setStatus(id, status) {
 function render() {
   document.querySelectorAll('.views a').forEach(a => a.classList.toggle('on', a.dataset.view === S.view));
   if (S.view === 'tree') { $app.innerHTML = treeView(); if (S.open) drawer(); return; }
+  if (S.view === 'plan') {
+    // keep a half-filled form across live refreshes
+    const keep = {}; document.querySelectorAll('#addform [id]').forEach(el => keep[el.id] = el.value);
+    $app.innerHTML = planView();
+    for (const [k, v] of Object.entries(keep)) { const el = document.getElementById(k); if (el && v !== '') el.value = v; }
+    if (S.open) drawer(); return;
+  }
   const subs = S.wbs.filter(x => x.id === x.subsystem_id);
   const wps = S.wbs.filter(isWP);
   const tabs = [['all', 'All', wps], ['mine', 'My work', wps.filter(isMine)],
@@ -233,6 +257,82 @@ function render() {
   }
   $app.innerHTML = html;
   if (S.open) drawer();
+}
+
+// ---------- edit plan page ----------
+const cmpId = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1);
+  return 0; };
+const nextId = pid => { const n = (S.kids[pid] || []).map(k => +k.split('.').pop()); return `${pid}.${n.length ? Math.max(...n) + 1 : 1}`; };
+const descendants = id => (S.kids[id] || []).flatMap(k => [k, ...descendants(k)]);
+
+function planView() {
+  const all = [...S.wbs].sort((a, b) => cmpId(a.id, b.id));
+  const root = all.find(x => !x.parent_id);
+  const parentOpts = all.map(x => `<option value="${esc(x.id)}" ${x.id === '1.1' ? 'selected' : ''}>${'  '.repeat(x.id.split('.').length - 1)}${esc(x.id)} ${esc(x.title)}</option>`).join('');
+  const milestones = [...new Set(S.wbs.map(x => x.milestone).filter(Boolean))];
+  const q = S.q.trim().toLowerCase();
+  const rows = all.filter(x => x !== root && (!q || `${x.id} ${x.title}`.toLowerCase().includes(q))).map(x => {
+    const depth = x.id.split('.').length - 2, grp = !!S.kids[x.id];
+    return `<div class="prow ${grp ? 'grp' : ''}" style="padding-left:${8 + depth * 18}px">
+      <span class="pid">${esc(x.id)}</span><span class="pt" data-id="${esc(x.id)}">${esc(x.title)}</span>
+      ${grp ? `<span class="faint">${descendants(x.id).length} below</span>` : (x.owner_id ? av(x.owner_id) : '<span class="faint">no owner</span>')}
+      <button class="add" data-addunder="${esc(x.id)}" title="Add a WBS under this one">+ Child</button>
+      <button class="del" data-delwbs="${esc(x.id)}" title="Delete">Delete</button></div>`;
+  }).join('');
+  return `<div class="plan">
+    <div class="card2"><h2>Add a WBS element</h2>
+      <div class="faint">Adds it to the live plan for the whole team.</div>
+      <form id="addform" onsubmit="return false">
+        <label>Parent</label><select id="f-parent">${parentOpts}</select>
+        <div class="hint">Pick 1 Darwin autonomous lab system to add a new subsystem.</div>
+        <label>ID</label><input id="f-id" value="${esc(nextId('1.1'))}">
+        <div class="hint">Filled in for you as the parent's next number.</div>
+        <label>Title</label><input id="f-title" maxlength="200" placeholder="e.g. Wheel encoder calibration">
+        <label>Description (optional)</label><textarea id="f-desc" rows="3"></textarea>
+        <label>Owner</label><select id="f-owner"><option value="">No owner yet</option>
+          ${Object.values(S.members).map(m => `<option value="${esc(m.id)}" ${m.id === S.me ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <label>Milestone (optional)</label><input id="f-ms" list="mslist" placeholder="PDR, CDR, SVD..."><datalist id="mslist">${milestones.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+        <label>Depends on (optional)</label><input id="f-deps" placeholder="e.g. 1.3.1.4, 1.2.1.3">
+        <div style="margin-top:14px"><button class="primary" data-act="add-wbs">Add to plan</button></div>
+        <div class="ok" id="f-ok"></div>
+      </form></div>
+    <div class="card2"><div class="row" style="margin-bottom:8px"><h2>Current plan</h2><span class="sp"></span>
+      <input id="q" placeholder="Search id or title" value="${esc(S.q)}" style="width:220px"></div>
+      <div class="faint" style="margin-bottom:8px">Deleting a group also deletes everything under it, with their comments. Click a title for details.</div>
+      ${rows}</div></div>`;
+}
+
+async function addWbs() {
+  const v = k => document.getElementById(k).value.trim();
+  const parent = v('f-parent'), id = v('f-id'), title = v('f-title');
+  if (!title) return alert('Give it a title.');
+  if (S.byId[id]) return alert(`${id} already exists (${S.byId[id].title}).`);
+  if (!new RegExp('^' + parent.replace(/\./g, '\\.') + '\\.[0-9]+$').test(id)) return alert(`The ID has to be ${parent}.<number>, for example ${nextId(parent)}.`);
+  const deps = v('f-deps').split(/[\s,]+/).filter(Boolean);
+  const bad = deps.filter(d => !S.byId[d.split(':')[0]]);
+  if (bad.length) return alert(`These dependencies don't exist: ${bad.join(', ')}`);
+  if (!S.kids[parent] && S.byId[parent].parent_id && !confirm(`${parent} is a work package right now. Adding ${id} under it turns ${parent} into a group, and its status and owner stop showing on the board. Continue?`)) return;
+  const { error } = await db.from('wbs').insert({ id, parent_id: parent, title, description: v('f-desc') || null,
+    owner_id: v('f-owner') || null, milestone: v('f-ms') || null, depends_on: deps });
+  if (error) return alert(error.message);
+  ['f-title', 'f-desc', 'f-deps'].forEach(k => document.getElementById(k).value = '');
+  await loadAll();
+  document.getElementById('f-id').value = nextId(parent);
+  document.getElementById('f-ok').textContent = `Added ${id} ${title}.`;
+}
+
+function deleteWbs(id) {
+  const x = S.byId[id], below = descendants(id), gone = new Set([id, ...below]);
+  const dependents = S.wbs.filter(w => !gone.has(w.id) && (w.depends_on || []).some(d => gone.has(d.split(':')[0])));
+  const nComments = S.comments.filter(c => gone.has(c.wbs_id)).length;
+  let msg = `Delete ${id} "${x.title}"`;
+  if (below.length) msg += ` and the ${below.length} element${below.length > 1 ? 's' : ''} under it`;
+  msg += '?';
+  if (nComments) msg += `\n\n${nComments} comment${nComments > 1 ? 's' : ''} and blocker${nComments > 1 ? 's' : ''} go with it.`;
+  if (dependents.length) msg += `\n\n${dependents.map(w => w.id).join(', ')} list${dependents.length === 1 ? 's' : ''} it as a dependency; those entries will point at nothing.`;
+  msg += '\n\nThis cannot be undone.';
+  if (confirm(msg)) { if (gone.has(S.open)) closeDrawer(); run(db.from('wbs').delete().eq('id', id)); }
 }
 
 // ---------- tree page ----------
@@ -292,6 +392,8 @@ function feedLine(a) {
     blocker: `${who} raised a blocker on ${link}`,
     resolve: `${who} resolved a blocker on ${link}`,
     reopen: `${who} reopened a blocker on ${link}`,
+    added: `${who} added ${w ? link : esc((d.id || '') + ' ' + (d.title || ''))} to the plan`,
+    deleted: `${who} deleted ${esc(d.id || '')} ${esc(d.title || '')} from the plan`,
   }[a.action] || `${who} ${esc(a.action)} ${link}`;
   return `<div>${text} <span class="faint">${when(a.created_at)}</span></div>`;
 }
@@ -368,18 +470,25 @@ function closeDrawer() { S.open = null; $wrap.classList.remove('open'); }
 
 // ---------- events ----------
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del]');
+  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del],[data-delwbs],[data-addunder]');
   if (!t) return;
   const id = S.open;
   if (t.dataset.tab) { S.tab = t.dataset.tab; try { localStorage.setItem('tab', S.tab); } catch {} render(); }
   else if (t.dataset.id || t.dataset.goto) { S.open = t.dataset.id || t.dataset.goto; drawer(); }
   else if (t.dataset.status) setStatus(id, t.dataset.status);
   else if (t.dataset.resolve) run(db.from('comments').update({ resolved_at: t.dataset.val ? new Date().toISOString() : null }).eq('id', t.dataset.resolve));
+  else if (t.dataset.delwbs) deleteWbs(t.dataset.delwbs);
+  else if (t.dataset.addunder) {
+    const p = t.dataset.addunder;
+    document.getElementById('f-parent').value = p; document.getElementById('f-id').value = nextId(p);
+    document.getElementById('f-title').focus(); scrollTo({ top: 0, behavior: 'smooth' });
+  }
   else if (t.dataset.del) { if (confirm('Delete this comment?')) run(db.from('comments').delete().eq('id', t.dataset.del)); }
   else switch (t.dataset.act) {
     case 'signin': db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } }); break;
     case 'signout': db.auth.signOut().then(() => location.reload()); break;
     case 'close': closeDrawer(); break;
+    case 'add-wbs': addWbs(); break;
     case 'join': run(db.from('contributors').insert({ wbs_id: id, member_id: S.me })); break;
     case 'leave': run(db.from('contributors').delete().eq('wbs_id', id).eq('member_id', S.me)); break;
     case 'post': {
@@ -394,6 +503,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'f-parent') { document.getElementById('f-id').value = nextId(e.target.value); document.getElementById('f-ok').textContent = ''; }
   if (e.target.id === 'owner') run(db.from('wbs').update({ owner_id: e.target.value || null }).eq('id', S.open));
 });
 document.addEventListener('input', e => {
