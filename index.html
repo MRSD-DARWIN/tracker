@@ -50,6 +50,39 @@ main{padding:0 22px 40px}
 .legend{display:inline-flex;gap:12px;align-items:center;font-size:12px;color:var(--tx2)}
 .legend .sw{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--accbg);box-shadow:0 0 0 1.5px var(--acc)}
 .role{font-size:11px;color:var(--tx3);display:block}
+.views{display:flex;gap:2px;margin-left:14px}
+.views a{padding:5px 12px;border-radius:8px;color:var(--tx2);font-size:13.5px;text-decoration:none}
+.views a:hover{background:var(--soft)}.views a.on{background:var(--soft);color:var(--tx);font-weight:600}
+.treewrap{overflow-x:auto;padding:22px 22px 40px}
+.tnode{display:inline-block;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:10px 16px;text-align:center}
+.troot{text-align:center;position:relative;padding-bottom:22px}
+.troot::after{content:'';position:absolute;left:50%;bottom:0;height:22px;border-left:2px solid var(--line2)}
+.troot .tnode{font-weight:600;font-size:15px}
+.branches{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:16px}
+.branch,.tleaf .tt{min-width:0}
+.branch{position:relative;padding-top:22px}
+.branch::before{content:'';position:absolute;top:0;left:50%;height:22px;border-left:2px solid var(--line2)}
+.branch::after{content:'';position:absolute;top:0;left:-8px;right:-8px;border-top:2px solid var(--line2)}
+.branch:first-child::after{left:50%}.branch:last-child::after{right:50%}
+.bhead{background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.bhead.alldone{border-color:var(--grn);background:var(--grnbg)}
+.bhead .bt{font-weight:600}.bhead .bm{display:flex;font-size:12px;color:var(--tx2);margin-top:4px;gap:6px}
+.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--grn)}
+.tlist{list-style:none;margin:0;padding:0}
+.tlist .tlist{margin-left:10px;padding-left:10px;border-left:2px solid var(--line)}
+.tgroup{font-size:12px;font-weight:600;color:var(--tx2);padding:8px 2px 4px;display:flex;gap:6px}
+.tgroup .n{font-weight:400;color:var(--tx3);margin-left:auto}
+.tleaf{display:flex;gap:7px;align-items:flex-start;padding:6px 8px;margin:3px 0;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:12.5px;line-height:1.35}
+.tleaf:hover{border-color:var(--line2)}
+.tleaf .tid{color:var(--tx3);font-size:11px;white-space:nowrap;padding-top:1px}
+.tleaf .tt{flex:1}
+.tleaf .sd{width:8px;height:8px;border-radius:50%;flex:none;margin-top:4px;background:var(--bar,#b4b2a9)}
+.tleaf.in_progress .sd{background:var(--acc)}
+.tleaf.done{background:var(--grnbg);border-color:color-mix(in srgb,var(--grn) 45%,transparent);color:var(--grn)}
+.tleaf.done .sd{background:var(--grn)}.tleaf.done .tid{color:var(--grn)}
+.tleaf .av{width:18px;height:18px;border-width:1px;font-size:9px}
+.tlegend{display:flex;gap:14px;font-size:12px;color:var(--tx2);padding:12px 22px 0;flex-wrap:wrap}
+.tlegend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
 .stack{display:inline-flex}.stack .av+.av{margin-left:-7px}
 .center{max-width:440px;margin:12vh auto;text-align:center;padding:0 16px}
 .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;z-index:9}
@@ -75,7 +108,7 @@ a{color:var(--acc);cursor:pointer;text-decoration:none}a:hover{text-decoration:u
 </style>
 </head>
 <body>
-<header><h1>Darwin WBS</h1><span class="sp"></span><span id="who" class="row"></span></header>
+<header><h1>Darwin WBS</h1><nav class="views"><a href="#board" data-view="board">Board</a><a href="#tree" data-view="tree">Tree</a></nav><span class="sp"></span><span id="who" class="row"></span></header>
 <div id="app"><div class="center muted">Loading...</div></div>
 <div id="wrap"><div class="drawer-bg" data-act="close"></div><div class="drawer" id="drawer"></div></div>
 
@@ -88,6 +121,8 @@ const COLS = [['not_started', 'Not started'], ['in_progress', 'Working on it'], 
 const S = { me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
 const $app = document.getElementById('app'), $drawer = document.getElementById('drawer'), $wrap = document.getElementById('wrap');
 try { S.tab = localStorage.getItem('tab') || 'all'; } catch {}
+S.view = location.hash === '#tree' ? 'tree' : 'board';
+addEventListener('hashchange', () => { S.view = location.hash === '#tree' ? 'tree' : 'board'; if (S.me) render(); });
 
 // ---------- helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -168,6 +203,8 @@ function setStatus(id, status) {
 
 // ---------- board ----------
 function render() {
+  document.querySelectorAll('.views a').forEach(a => a.classList.toggle('on', a.dataset.view === S.view));
+  if (S.view === 'tree') { $app.innerHTML = treeView(); if (S.open) drawer(); return; }
   const subs = S.wbs.filter(x => x.id === x.subsystem_id);
   const wps = S.wbs.filter(isWP);
   const tabs = [['all', 'All', wps], ['mine', 'My work', wps.filter(isMine)],
@@ -196,6 +233,33 @@ function render() {
   }
   $app.innerHTML = html;
   if (S.open) drawer();
+}
+
+// ---------- tree page ----------
+function treeView() {
+  const root = S.wbs.find(x => !x.parent_id);
+  const subs = S.wbs.filter(x => x.id === x.subsystem_id);
+  const leavesUnder = id => S.kids[id] ? S.kids[id].flatMap(leavesUnder) : [S.byId[id]];
+  const counts = id => { const l = leavesUnder(id); return [l.filter(x => x.status === 'done').length, l.length]; };
+  const leaf = x => `<li class="tleaf ${x.status}" data-id="${esc(x.id)}" title="${esc(statusLabel(x.status))}">
+      <span class="sd"></span><span class="tid">${esc(x.id)}</span><span class="tt">${esc(x.title)}${x.status === 'done' ? ' ✓' : ''}</span>
+      ${x.owner_id ? av(x.owner_id) : ''}</li>`;
+  const list = id => '<ul class="tlist">' + [...(S.kids[id] || [])].sort((a, b) => S.byId[a].sort_order - S.byId[b].sort_order).map(k => {
+    const x = S.byId[k];
+    if (!S.kids[k]) return leaf(x);
+    const [d, n] = counts(k);
+    return `<li><div class="tgroup"><span>${esc(x.id)} ${esc(x.title)}</span><span class="n">${d}/${n}</span></div>${list(k)}</li>`;
+  }).join('') + '</ul>';
+  const [rd, rn] = counts(root.id);
+  return `<div class="tlegend"><span><i style="background:var(--bar,#b4b2a9)"></i>Not started</span><span><i style="background:var(--acc)"></i>Working on it</span>
+      <span><i style="background:var(--grn)"></i>Complete (highlighted green)</span><span class="faint">Click any package for details.</span></div>
+    <div class="treewrap"><div class="troot"><span class="tnode">${esc(root.title)}<div class="faint">${rd} of ${rn} packages complete</div></span></div>
+    <div class="branches">${subs.map(s => {
+      const [d, n] = counts(s.id);
+      return `<div class="branch"><div class="bhead ${d === n ? 'alldone' : ''}"><div class="bt">${esc(s.id)} ${esc(s.title)}</div>
+        <div class="bm"><span>${d} of ${n} complete</span><span class="sp"></span><span>${n ? Math.round(100 * d / n) : 0}%</span></div>
+        <div class="bar"><i style="width:${n ? 100 * d / n : 0}%"></i></div></div>${list(s.id)}</div>`;
+    }).join('')}</div></div>`;
 }
 
 function card(x) {
