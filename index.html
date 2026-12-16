@@ -97,6 +97,37 @@ main{padding:0 22px 40px}
 .prow .del{padding:2px 8px;font-size:12px;color:var(--red);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
 .prow .add{padding:2px 8px;font-size:12px}
 @media (max-width:900px){.plan{grid-template-columns:1fr}.plan>.card2:first-child{position:static}}
+.gwrap{padding:4px 22px 40px;overflow-x:auto}
+.gantt{display:grid;grid-template-columns:300px 1.3fr repeat(7,minmax(46px,1fr)) .45fr repeat(7,minmax(46px,1fr));min-width:1100px;position:relative}
+.gantt>.gcell,.gantt>.glabel{border-bottom:1px solid var(--line);min-height:34px}
+.gh{background:var(--bg);font-size:11.5px;color:var(--tx2);text-align:center;padding:6px 0 5px;border-bottom:1px solid var(--line2)!important}
+.gh b{display:block;color:var(--tx);font-size:12px}
+.gh.now b{color:var(--acc)}.gh.now{box-shadow:inset 0 -3px 0 var(--acc)}
+.gh.sb,.gcell.sb{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--soft) 5px 7px)}
+.glabel{padding:6px 10px 6px 4px;font-size:12.5px;line-height:1.3;cursor:pointer;min-width:0}
+.glabel .gid{color:var(--tx3);font-size:11px;margin-right:5px}
+.glabel .gcrew{display:block;color:var(--tx3);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glabel.done .gt{color:var(--grn)}
+.gsub{font-weight:600;font-size:13px;padding:14px 4px 6px;cursor:default}
+.gsub .faint{font-weight:400}
+.gcell{border-left:1px solid var(--line)}
+.gbar{align-self:center;height:24px;margin:5px 2px;border-radius:7px;display:flex;align-items:center;gap:3px;padding:0 5px;cursor:pointer;overflow:hidden;
+  background:color-mix(in srgb,var(--tx3) 22%,var(--panel));border:1.5px solid color-mix(in srgb,var(--tx3) 55%,transparent);z-index:1}
+.gbar.in_progress{background:color-mix(in srgb,var(--acc) 22%,var(--panel));border-color:var(--acc)}
+.gbar.done{background:var(--grnbg);border-color:var(--grn)}
+.gbar.inferred{border-style:dashed}
+.gbar:hover{filter:brightness(.96);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.gbar .av{width:18px;height:18px;border-width:1px;font-size:9px}
+.gbar .wk{padding:0 3px 0 5px}
+.gbar .gw{font-size:10.5px;color:var(--tx2);white-space:nowrap;margin-left:2px}
+.gsumbar{align-self:center;height:6px;border-radius:3px;background:color-mix(in srgb,var(--tx) 30%,transparent);margin:0 2px}
+.gms{align-self:center;justify-self:end;transform:translateX(50%);z-index:3;color:var(--amb);font-size:15px;line-height:1;cursor:default}
+.gms span{font-size:10px;color:var(--tx);font-weight:600;position:relative;top:-2px;margin-left:1px}
+.gfilters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 22px 6px}
+.gfilters button.on{background:var(--tx);color:var(--panel);border-color:var(--tx)}
+.gmlist{padding:14px 22px 0;font-size:12.5px;color:var(--tx2);display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:4px 18px}
+.gmlist b{color:var(--amb);font-weight:600;margin-right:4px}
+.unsched{padding:10px 22px;font-size:12.5px;color:var(--tx2)}
 .tlegend{display:flex;gap:14px;font-size:12px;color:var(--tx2);padding:12px 22px 0;flex-wrap:wrap}
 .tlegend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
 .stack{display:inline-flex}.stack .av+.av{margin-left:-7px}
@@ -124,7 +155,7 @@ a{color:var(--acc);cursor:pointer;text-decoration:none}a:hover{text-decoration:u
 </style>
 </head>
 <body>
-<header><h1>Darwin WBS</h1><nav class="views"><a href="#board" data-view="board">Board</a><a href="#tree" data-view="tree">Tree</a><a href="#plan" data-view="plan">Edit plan</a></nav><span class="sp"></span><span id="who" class="row"></span></header>
+<header><h1>Darwin WBS</h1><nav class="views"><a href="#board" data-view="board">Board</a><a href="#tree" data-view="tree">Tree</a><a href="#schedule" data-view="schedule">Schedule</a><a href="#plan" data-view="plan">Edit plan</a></nav><span class="sp"></span><span id="who" class="row"></span></header>
 <div id="app"><div class="center muted">Loading...</div></div>
 <div id="wrap"><div class="drawer-bg" data-act="close"></div><div class="drawer" id="drawer"></div></div>
 
@@ -137,7 +168,7 @@ const COLS = [['not_started', 'Not started'], ['in_progress', 'Working on it'], 
 const S = { me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
 const $app = document.getElementById('app'), $drawer = document.getElementById('drawer'), $wrap = document.getElementById('wrap');
 try { S.tab = localStorage.getItem('tab') || 'all'; } catch {}
-const viewFromHash = () => ({ '#tree': 'tree', '#plan': 'plan' })[location.hash] || 'board';
+const viewFromHash = () => ({ '#tree': 'tree', '#plan': 'plan', '#schedule': 'schedule' })[location.hash] || 'board';
 S.view = viewFromHash();
 addEventListener('hashchange', () => { S.view = viewFromHash(); if (S.me) render(); });
 
@@ -222,6 +253,7 @@ function setStatus(id, status) {
 function render() {
   document.querySelectorAll('.views a').forEach(a => a.classList.toggle('on', a.dataset.view === S.view));
   if (S.view === 'tree') { $app.innerHTML = treeView(); if (S.open) drawer(); return; }
+  if (S.view === 'schedule') { $app.innerHTML = scheduleView(); if (S.open) drawer(); return; }
   if (S.view === 'plan') {
     // keep a half-filled form across live refreshes
     const keep = {}; document.querySelectorAll('#addform [id]').forEach(el => keep[el.id] = el.value);
@@ -294,6 +326,8 @@ function planView() {
           ${Object.values(S.members).map(m => `<option value="${esc(m.id)}" ${m.id === S.me ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
         <label>Milestone (optional)</label><input id="f-ms" list="mslist" placeholder="PDR, CDR, SVD..."><datalist id="mslist">${milestones.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
         <label>Depends on (optional)</label><input id="f-deps" placeholder="e.g. 1.3.1.4, 1.2.1.3">
+        <label>Planned weeks (optional)</label><input id="f-weeks" placeholder="e.g. W3-W5"><div class="hint">Puts it on the Schedule page. WB is winter break.</div>
+        <label>Planned crew (optional)</label><input id="f-crew" placeholder="e.g. Andrew + 2 hardware members">
         <div style="margin-top:14px"><button class="primary" data-act="add-wbs">Add to plan</button></div>
         <div class="ok" id="f-ok"></div>
       </form></div>
@@ -312,11 +346,14 @@ async function addWbs() {
   const deps = v('f-deps').split(/[\s,]+/).filter(Boolean);
   const bad = deps.filter(d => !S.byId[d.split(':')[0]]);
   if (bad.length) return alert(`These dependencies don't exist: ${bad.join(', ')}`);
+  const weeks = v('f-weeks').toUpperCase(), crew = v('f-crew');
+  if (weeks && !weekSpan(weeks)) return alert('Planned weeks: use WB, W1 to W14, or a range like W3-W5.');
   if (!S.kids[parent] && S.byId[parent].parent_id && !confirm(`${parent} is a work package right now. Adding ${id} under it turns ${parent} into a group, and its status and owner stop showing on the board. Continue?`)) return;
   const { error } = await db.from('wbs').insert({ id, parent_id: parent, title, description: v('f-desc') || null,
-    owner_id: v('f-owner') || null, milestone: v('f-ms') || null, depends_on: deps });
+    owner_id: v('f-owner') || null, milestone: v('f-ms') || null, depends_on: deps,
+    details: { ...(weeks ? { planned_weeks: weeks } : {}), ...(crew ? { crew } : {}) } });
   if (error) return alert(error.message);
-  ['f-title', 'f-desc', 'f-deps'].forEach(k => document.getElementById(k).value = '');
+  ['f-title', 'f-desc', 'f-deps', 'f-weeks', 'f-crew'].forEach(k => document.getElementById(k).value = '');
   await loadAll();
   document.getElementById('f-id').value = nextId(parent);
   document.getElementById('f-ok').textContent = `Added ${id} ${title}.`;
@@ -333,6 +370,93 @@ function deleteWbs(id) {
   if (dependents.length) msg += `\n\n${dependents.map(w => w.id).join(', ')} list${dependents.length === 1 ? 's' : ''} it as a dependency; those entries will point at nothing.`;
   msg += '\n\nThis cannot be undone.';
   if (confirm(msg)) { if (gone.has(S.open)) closeDrawer(); run(db.from('wbs').delete().eq('id', id)); }
+}
+
+// ---------- schedule page ----------
+const COLS_W = ['WB', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'SB', 'W8', 'W9', 'W10', 'W11', 'W12', 'W13', 'W14'];
+const WEEKS_RE = /^(WB|W\d{1,2})(-(WB|W\d{1,2}))?$/;
+const weekCol = w => { if (w === 'WB') return 0; const n = +w.slice(1); return n <= 7 ? n : n + 1; };
+const weekSpan = pw => { if (!pw || !WEEKS_RE.test(pw)) return null; const [a, b = a] = pw.split('-'); const s = weekCol(a), e = weekCol(b);
+  return s <= e && e < COLS_W.length ? [s, e] : null; };
+function weekStart(col, sched) {
+  const w1 = new Date((sched?.week1 || '2027-01-18') + 'T00:00:00');
+  if (col === 0) return null;
+  const n = col <= 7 ? col : col - 1, extra = col >= 8 ? 7 : 0;
+  return new Date(w1.getTime() + ((n - 1) * 7 + extra) * 864e5);
+}
+function currentCol(sched) {
+  const now = new Date(), w1 = weekStart(1, sched);
+  if (now < w1) return 0;
+  for (let c = COLS_W.length - 1; c >= 1; c--) { const st = c === 8 ? new Date(weekStart(9, sched).getTime() - 7 * 864e5) : weekStart(c, sched); if (now >= st) return c; }
+  return -1;
+}
+const crewHas = (x, m) => {
+  const crew = (x.details?.crew || '').toLowerCase(), first = (S.members[m]?.name || '').split(/\s+/)[0].toLowerCase();
+  if (x.owner_id === m || contribOf(x.id).includes(m)) return true;
+  if (!crew) return false;
+  if (crew.includes('whole team')) return true;
+  if (first && crew.includes(first)) return true;
+  return ['harish', 'deevi', 'yashasvi'].includes(m) && /h, d, y|hardware member/.test(crew);
+};
+
+function scheduleView() {
+  const root = S.wbs.find(x => !x.parent_id), sched = root?.details?.schedule || {};
+  const subs = S.wbs.filter(x => x.id === x.subsystem_id).sort((a, b) => cmpId(a.id, b.id));
+  const nowCol = currentCol(sched);
+  const leavesUnder = id => S.kids[id] ? S.kids[id].flatMap(leavesUnder) : [S.byId[id]];
+  const person = S.person && S.members[S.person] ? S.person : null;
+  const col = c => `grid-column:${c + 2}`;
+  let rows = '', unscheduled = [];
+
+  // header
+  let html = `<div class="gfilters"><span class="faint" style="margin-right:4px">Show work for</span>
+      <button data-person="" class="${person ? '' : 'on'}">Everyone</button>
+      ${Object.values(S.members).map(m => `<button data-person="${esc(m.id)}" class="${person === m.id ? 'on' : ''}">${esc(m.name.split(/\s+/)[0])}</button>`).join('')}
+      <span class="sp"></span><span class="legend"><span><i class="sw" style="background:color-mix(in srgb,var(--tx3) 22%,var(--panel));box-shadow:0 0 0 1.5px var(--tx3)"></i> Planned</span>
+      <span><i class="sw"></i> In progress</span><span><i class="sw" style="background:var(--grnbg);box-shadow:0 0 0 1.5px var(--grn)"></i> Complete</span>
+      <span>┅ Weeks inferred</span><span style="color:var(--amb)">◆ Milestone</span></span></div>
+    <div class="gwrap"><div class="gantt">
+      <div class="gh" style="text-align:left;padding-left:4px"><b>Work package</b>Planned crew</div>
+      ${COLS_W.map((w, c) => { const d = weekStart(c, sched);
+        return `<div class="gh ${c === 8 ? 'sb' : ''} ${c === nowCol ? 'now' : ''}" title="${c === nowCol ? 'This week' : ''}"><b>${w === 'WB' ? 'Break' : w === 'SB' ? '' : w}</b>${
+          w === 'WB' ? 'winter' : w === 'SB' ? 'SB' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })}</div>`; }).join('')}`;
+
+  // milestones row
+  html += `<div class="glabel gsub" style="padding-top:8px">Milestones</div>` +
+    COLS_W.map((w, c) => `<div class="gcell ${c === 8 ? 'sb' : ''}" style="${col(c)};grid-row:2"></div>`).join('') +
+    (sched.milestones || []).map((m, i) => { const sp = weekSpan(m.week); return sp ? `<div class="gms" style="${col(sp[1])};grid-row:2" title="${esc(m.week)}: ${esc(m.title)}">◆<span>${i + 1}</span></div>` : ''; }).join('');
+
+  let r = 3;
+  for (const s of subs) {
+    const leaves = leavesUnder(s.id).filter(Boolean);
+    const shown = leaves.filter(x => !person || crewHas(x, person));
+    const withWeeks = shown.map(x => [x, weekSpan(x.details?.planned_weeks)]).filter(([x, sp]) => { if (!sp) unscheduled.push(x); return sp; });
+    if (!withWeeks.length) continue;
+    withWeeks.sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[0].sort_order - b[0].sort_order);
+    const done = leaves.filter(x => x.status === 'done').length;
+    const lo = Math.min(...withWeeks.map(w => w[1][0])), hi = Math.max(...withWeeks.map(w => w[1][1]));
+    html += `<div class="glabel gsub" style="grid-row:${r}">${esc(s.id)} ${esc(s.title)} <span class="faint">${done}/${leaves.length} done</span></div>`
+      + COLS_W.map((w, c) => `<div class="gcell ${c === 8 ? 'sb' : ''}" style="${col(c)};grid-row:${r}"></div>`).join('')
+      + `<div class="gsumbar" style="grid-column:${lo + 2}/${hi + 3};grid-row:${r}" title="${esc(s.title)}: ${COLS_W[lo]} to ${COLS_W[hi]}"></div>`;
+    r++;
+    for (const [x, [a, b]] of withWeeks) {
+      const working = contribOf(x.id), inf = x.details?.weeks_inferred;
+      const people = [...(x.owner_id ? [av(x.owner_id, 'owner')] : []), ...working.filter(m => m !== x.owner_id).map(m => av(m, 'work'))];
+      const tip = `${x.id} ${x.title}\n${x.details.planned_weeks}${inf ? ' (weeks inferred)' : ''} · ${statusLabel(x.status)}\nCrew: ${x.details?.crew || 'not set'}\nOwner: ${name(x.owner_id)}${working.length ? '\nWorking on it now: ' + working.map(name).join(', ') : ''}`;
+      html += `<div class="glabel ${x.status}" style="grid-row:${r}" data-id="${esc(x.id)}" title="${esc(tip)}"><span class="gid">${esc(x.id)}</span><span class="gt">${esc(x.title)}</span>
+          <span class="gcrew">${esc(x.details?.crew || '')}</span></div>`
+        + COLS_W.map((w, c) => `<div class="gcell ${c === 8 ? 'sb' : ''}" style="${col(c)};grid-row:${r}"></div>`).join('')
+        + `<div class="gbar ${x.status} ${inf ? 'inferred' : ''}" style="grid-column:${a + 2}/${b + 3};grid-row:${r}" data-id="${esc(x.id)}" title="${esc(tip)}">
+            <span class="stack">${people.join('')}</span>${working.length ? '<span class="wk"><span class="dot"></span></span>' : ''}
+            ${x.status === 'done' ? '<span class="gw">✓</span>' : `<span class="gw">${esc(x.details.planned_weeks)}</span>`}</div>`;
+      r++;
+    }
+  }
+  html += '</div></div>';
+  html += `<div class="gmlist">${(sched.milestones || []).map((m, i) => `<div><b>◆${i + 1}</b>${esc(m.week === 'WB' ? 'Before W1' : m.week)}: ${esc(m.title)}</div>`).join('')}</div>`;
+  if (unscheduled.length) html += `<div class="unsched">Not on the spring schedule: ${unscheduled.map(x => `<a data-id="${esc(x.id)}">${esc(x.id)} ${esc(x.title)}</a>`).join(', ')}. Set planned weeks in a package's details to add it.</div>`;
+  if (!(sched.milestones || []).length && !S.wbs.some(x => x.details?.planned_weeks)) html = `<div class="center muted">No schedule loaded yet. Run supabase/003_schedule_seed.sql in the Supabase SQL Editor.</div>`;
+  return html;
 }
 
 // ---------- tree page ----------
@@ -435,6 +559,9 @@ function drawer() {
     <h4>Details</h4>
     <div class="dl">
       ${x.milestone ? `<dt>Milestone</dt><dd>${esc(x.milestone)}</dd>` : ''}
+      <dt>Planned weeks<span class="role">Schedule page</span></dt><dd class="row"><input id="sw" value="${esc(d.planned_weeks || '')}" placeholder="e.g. W3-W5 or WB-W1" style="width:120px">
+        <input id="sc" value="${esc(d.crew || '')}" placeholder="Planned crew, e.g. Andrew + 2 hardware members" style="flex:1;min-width:160px">
+        <button data-act="save-sched">Save</button>${d.weeks_inferred ? '<span class="faint">weeks inferred, not from the dictionary</span>' : ''}</dd>
       <dt>Started</dt><dd>${esc(x.actual_start || 'Not yet')}</dd>
       <dt>Finished</dt><dd>${esc(x.actual_finish || 'Not yet')}</dd>
       ${d.effort_hours ? `<dt>Effort</dt><dd>${esc(d.effort_hours)} h</dd>` : ''}
@@ -470,10 +597,11 @@ function closeDrawer() { S.open = null; $wrap.classList.remove('open'); }
 
 // ---------- events ----------
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del],[data-delwbs],[data-addunder]');
+  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del],[data-delwbs],[data-addunder],[data-person]');
   if (!t) return;
   const id = S.open;
-  if (t.dataset.tab) { S.tab = t.dataset.tab; try { localStorage.setItem('tab', S.tab); } catch {} render(); }
+  if (t.dataset.person !== undefined) { S.person = t.dataset.person; render(); }
+  else if (t.dataset.tab) { S.tab = t.dataset.tab; try { localStorage.setItem('tab', S.tab); } catch {} render(); }
   else if (t.dataset.id || t.dataset.goto) { S.open = t.dataset.id || t.dataset.goto; drawer(); }
   else if (t.dataset.status) setStatus(id, t.dataset.status);
   else if (t.dataset.resolve) run(db.from('comments').update({ resolved_at: t.dataset.val ? new Date().toISOString() : null }).eq('id', t.dataset.resolve));
@@ -489,6 +617,16 @@ document.addEventListener('click', e => {
     case 'signout': db.auth.signOut().then(() => location.reload()); break;
     case 'close': closeDrawer(); break;
     case 'add-wbs': addWbs(); break;
+    case 'save-sched': {
+      const w = document.getElementById('sw').value.trim().toUpperCase(), crew = document.getElementById('sc').value.trim();
+      if (w && !weekSpan(w)) return alert('Use WB, W1 to W14, or a range like W3-W5 (WB means winter break).');
+      const x = S.byId[id], det = { ...(x.details || {}) };
+      if (w) det.planned_weeks = w; else delete det.planned_weeks;
+      if (crew) det.crew = crew; else delete det.crew;
+      if (w !== (x.details?.planned_weeks || '')) delete det.weeks_inferred;
+      run(db.from('wbs').update({ details: det }).eq('id', id));
+      break;
+    }
     case 'join': run(db.from('contributors').insert({ wbs_id: id, member_id: S.me })); break;
     case 'leave': run(db.from('contributors').delete().eq('wbs_id', id).eq('member_id', S.me)); break;
     case 'post': {

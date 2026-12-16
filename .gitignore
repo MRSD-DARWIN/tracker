@@ -2,3 +2,4 @@ seed.sql
 *.sql.bak
 .DS_Store
 __pycache__/
+*seed*.sql
