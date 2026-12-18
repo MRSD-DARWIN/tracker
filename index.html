@@ -6,9 +6,9 @@
 <title>Darwin WBS Tracker</title>
 <style>
 :root{--bg:#f7f6f3;--panel:#fff;--soft:#f1efe8;--line:rgba(0,0,0,.09);--line2:rgba(0,0,0,.16);--tx:#1f1e1c;--tx2:#5f5e5a;--tx3:#8a8880;
---acc:#185fa5;--accbg:#e6f1fb;--red:#c23b3a;--redbg:#fcebeb;--grn:#3b6d11;--grnbg:#eaf3de;--amb:#a2620c;--ambbg:#faeeda}
+--acc:#185fa5;--accbg:#e6f1fb;--red:#c23b3a;--redbg:#fcebeb;--grn:#3b6d11;--grnbg:#eaf3de;--amb:#a2620c;--ambbg:#faeeda;--pur:#5b4bc4;--purbg:#eeebfb}
 @media (prefers-color-scheme:dark){:root{--bg:#171716;--panel:#1f1f1d;--soft:#2a2a28;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
---tx:#ecebe6;--tx2:#b4b2a9;--tx3:#888780;--acc:#85b7eb;--accbg:#0c2c4c;--red:#f09595;--redbg:#4a1818;--grn:#97c459;--grnbg:#1f3308;--amb:#efb85a;--ambbg:#40280a}}
+--tx:#ecebe6;--tx2:#b4b2a9;--tx3:#888780;--acc:#85b7eb;--accbg:#0c2c4c;--red:#f09595;--redbg:#4a1818;--grn:#97c459;--grnbg:#1f3308;--amb:#efb85a;--ambbg:#40280a;--pur:#b3a8f2;--purbg:#2c2550}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;align-items:center;gap:10px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
@@ -36,6 +36,9 @@ main{padding:0 22px 40px}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .pill{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--tx2);white-space:nowrap}
 .pill.red{background:var(--redbg);color:var(--red)}
+.env{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;display:inline-block;line-height:1.5}
+.env.hw{background:var(--ambbg);color:var(--amb)}.env.sim{background:var(--purbg);color:var(--pur)}.env.both{background:var(--accbg);color:var(--acc)}
+.envseg{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.envseg button{padding:3px 10px;font-size:12px}.envseg button.on{font-weight:600;box-shadow:0 0 0 1.5px var(--acc)}
 .pill.grn{background:var(--grnbg);color:var(--grn)}
 .av{width:22px;height:22px;border-radius:50%;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--tx2);overflow:hidden;flex:none;border:2px solid var(--panel)}
 .av img{width:100%;height:100%}
@@ -166,7 +169,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
 const COLS = [['not_started', 'Not started'], ['in_progress', 'Working on it'], ['done', 'Done']];
-const S = { me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
+const S = { envf: '', me: null, members: {}, wbs: [], byId: {}, kids: {}, contrib: [], comments: [], activity: [], tab: 'all', q: '', open: null };
 const $app = document.getElementById('app'), $drawer = document.getElementById('drawer'), $wrap = document.getElementById('wrap');
 try { S.tab = localStorage.getItem('tab') || 'all'; } catch {}
 const viewFromHash = () => ({ '#tree': 'tree', '#plan': 'plan', '#schedule': 'schedule', '#fall': 'fall' })[location.hash] || 'board';
@@ -279,9 +282,10 @@ function render() {
     html += `<main style="padding-top:14px"><div class="feed">${S.activity.map(feedLine).join('') || '<p class="faint">No activity yet.</p>'}</div></main>`;
   } else {
     const q = S.q.trim().toLowerCase();
-    const list = cur[2].filter(x => !q || `${x.id} ${x.title} ${name(x.owner_id)} ${S.byId[x.parent_id]?.title || ''}`.toLowerCase().includes(q));
+    const list = cur[2].filter(envOk).filter(x => !q || `${x.id} ${x.title} ${name(x.owner_id)} ${S.byId[x.parent_id]?.title || ''}`.toLowerCase().includes(q));
     html += `<div class="tools"><input id="q" placeholder="Search id, title, owner" value="${esc(S.q)}" style="width:260px">
       <span class="legend"><span><span class="sw"></span> Owner</span><span><span class="dot"></span> Working on it now</span></span>
+      ${envFilter()}
       <span class="faint">Drag a card to another column, or click it for details.</span>
       ${S.byId[cur[0]] && cur[0] === S.byId[cur[0]].subsystem_id ? `<span class="sp"></span><input id="qa" placeholder="Add a task to ${esc(S.byId[cur[0]].title)}" style="width:280px">
         <button data-act="quick-add">Add</button>` : ''}</div><main><div class="board">`
@@ -314,7 +318,7 @@ function planView() {
   const rows = all.filter(x => x !== root && (!q || `${x.id} ${x.title}`.toLowerCase().includes(q))).map(x => {
     const depth = x.id.split('.').length - 2, grp = !!S.kids[x.id];
     return `<div class="prow ${grp ? 'grp' : ''}" style="padding-left:${8 + depth * 18}px">
-      <span class="pid">${esc(x.id)}</span><span class="pt" data-id="${esc(x.id)}">${esc(x.title)}</span>
+      <span class="pid">${esc(x.id)}</span><span class="pt" data-id="${esc(x.id)}">${esc(x.title)}</span>${grp ? '' : envTag(x)}
       ${grp ? `<span class="faint">${descendants(x.id).length} below</span>` : (x.owner_id ? av(x.owner_id) : '<span class="faint">no owner</span>')}
       <button class="add" data-addunder="${esc(x.id)}" title="Add a WBS under this one">+ Child</button>
       <button class="del" data-delwbs="${esc(x.id)}" title="Delete">Delete</button></div>`;
@@ -335,6 +339,7 @@ function planView() {
         <label>Depends on (optional)</label><input id="f-deps" placeholder="e.g. 1.3.1.4, 1.2.1.3">
         <label>Semester and planned weeks (optional)</label><div class="row" style="flex-wrap:nowrap"><select id="f-sem" style="width:110px"><option value="spring">Spring</option><option value="fall">Fall</option></select><input id="f-weeks" placeholder="e.g. W3-W5"></div>
         <div class="hint">Puts it on that semester's schedule. WB is winter break; SU is summer before fall.</div>
+        <label>Hardware or simulation (optional)</label><select id="f-env"><option value="">Not set</option>${Object.entries(ENV).map(([k, [l, t]]) => `<option value="${k}">${l}: ${t.toLowerCase()}</option>`).join('')}</select>
         <label>Planned crew (optional)</label><input id="f-crew" placeholder="e.g. Andrew + 2 hardware members">
         <div style="margin-top:14px"><button class="primary" data-act="add-wbs">Add to plan</button></div>
         <div class="ok" id="f-ok"></div>
@@ -368,7 +373,7 @@ async function addWbs() {
   if (!S.kids[parent] && S.byId[parent].parent_id && !confirm(`${parent} is a work package right now. Adding ${id} under it turns ${parent} into a group, and its status and owner stop showing on the board. Continue?`)) return;
   const { error } = await db.from('wbs').insert({ id, parent_id: parent, title, description: v('f-desc') || null,
     owner_id: v('f-owner') || null, milestone: v('f-ms') || null, depends_on: deps,
-    details: { semester: sem, ...(sem === 'fall' ? { deferred: 'fall' } : {}), ...(weeks ? { planned_weeks: weeks } : {}), ...(crew ? { crew } : {}) } });
+    details: { semester: sem, ...(sem === 'fall' ? { deferred: 'fall' } : {}), ...(weeks ? { planned_weeks: weeks } : {}), ...(crew ? { crew } : {}), ...(v('f-env') ? { env: v('f-env') } : {}) } });
   if (error) return alert(error.message);
   ['f-title', 'f-desc', 'f-deps', 'f-weeks', 'f-crew'].forEach(k => document.getElementById(k).value = '');
   await loadAll();
@@ -397,6 +402,11 @@ const SEMS = {
   fall: { key: 'fall_schedule', name: 'Fall 2027', week1: '2027-08-30', breakAfter: 12,
     cols: ['SU', ...wk(1, 12), 'TB', ...wk(13, 14)], pre: ['Summer', 'before'], brk: 'TB', brkName: 'Thanksgiving' },
 };
+const ENV = { hw: ['Hardware', 'Done on the real robot or physical hardware'], sim: ['Simulation', 'Done in simulation or software only'], both: ['Both', 'Developed in simulation, then on hardware'] };
+const envOf = x => ENV[x?.details?.env] ? x.details.env : null;
+const envTag = x => { const e = envOf(x); return e ? `<span class="env ${e}" title="${esc(ENV[e][1])}">${ENV[e][0]}</span>` : ''; };
+const envOk = x => !S.envf || envOf(x) === S.envf || envOf(x) === 'both';
+const envFilter = () => `<span class="envseg" title="Both counts as hardware and simulation"><button data-envf="" class="${S.envf ? '' : 'on'}">Any</button>${Object.entries(ENV).filter(([k]) => k !== 'both').map(([k, [l]]) => `<button data-envf="${k}" class="${S.envf === k ? 'on' : ''}">${l}</button>`).join('')}</span>`;
 const semOf = x => x.details?.semester || (x.details?.deferred === 'fall' ? 'fall' : 'spring');
 const weekSpan = (pw, sem = 'spring') => {
   const C = SEMS[sem].cols;
@@ -446,7 +456,7 @@ function scheduleView(sem) {
   let html = `<div class="gfilters"><b style="font-size:15px;margin-right:10px">${esc(cfg.name)}</b><span class="faint" style="margin-right:4px">Show work for</span>
       <button data-person="" class="${person ? '' : 'on'}">Everyone</button>
       ${Object.values(S.members).map(m => `<button data-person="${esc(m.id)}" class="${person === m.id ? 'on' : ''}">${esc(m.name.split(/\s+/)[0])}</button>`).join('')}
-      <span class="sp"></span><span class="legend"><span><i class="sw" style="background:color-mix(in srgb,var(--tx3) 22%,var(--panel));box-shadow:0 0 0 1.5px var(--tx3)"></i> Planned</span>
+      <span style="width:10px"></span>${envFilter()}<span class="sp"></span><span class="legend"><span><i class="sw" style="background:color-mix(in srgb,var(--tx3) 22%,var(--panel));box-shadow:0 0 0 1.5px var(--tx3)"></i> Planned</span>
       <span><i class="sw"></i> In progress</span><span><i class="sw" style="background:var(--grnbg);box-shadow:0 0 0 1.5px var(--grn)"></i> Complete</span>
       <span>┅ Weeks inferred</span><span style="color:var(--amb)">◆ Milestone</span></span></div>
     <div class="gwrap"><div class="gantt" style="grid-template-columns:${template}">
@@ -461,7 +471,7 @@ function scheduleView(sem) {
   let r = 3;
   for (const s of subs) {
     const leaves = leavesUnder(s.id).filter(x => semOf(x) === sem);
-    const shown = leaves.filter(x => !person || crewHas(x, person));
+    const shown = leaves.filter(x => (!person || crewHas(x, person)) && envOk(x));
     let rowsHere = shown.map(x => [x, weekSpan(x.details?.planned_weeks, sem)]);
     if (sem === 'spring') rowsHere = rowsHere.filter(([x, sp]) => { if (!sp) unscheduled.push(x); return sp; });
     if (!rowsHere.length) continue;
@@ -476,7 +486,7 @@ function scheduleView(sem) {
       const people = [...(x.owner_id ? [av(x.owner_id, 'owner')] : []), ...working.filter(m => m !== x.owner_id).map(m => av(m, 'work'))];
       const tip = `${x.id} ${x.title}\n${weeks || 'No weeks yet'}${inf ? ' (weeks inferred)' : ''} · ${statusLabel(x.status)}\nCrew: ${x.details?.crew || 'not set'}\nOwner: ${name(x.owner_id)}${working.length ? '\nWorking on it now: ' + working.map(name).join(', ') : ''}`;
       html += `<div class="glabel ${x.status}" style="grid-row:${r}" data-id="${esc(x.id)}" title="${esc(tip)}"><span class="gid">${esc(x.id)}</span><span class="gt">${esc(x.title)}</span>
-          <span class="gcrew">${esc(x.details?.crew || '')}</span></div>` + cells(r)
+          <span class="gcrew">${envTag(x)} ${esc(x.details?.crew || '')}</span></div>` + cells(r)
         + (sp ? `<div class="gbar ${x.status} ${inf ? 'inferred' : ''}" style="grid-column:${sp[0] + 2}/${sp[1] + 3};grid-row:${r}" data-id="${esc(x.id)}" title="${esc(tip)}">
             <span class="stack">${people.join('')}</span>${working.length ? '<span class="wk"><span class="dot"></span></span>' : ''}
             ${x.status === 'done' ? '<span class="gw">✓</span>' : `<span class="gw">${esc(weeks)}</span>`}</div>`
@@ -501,7 +511,7 @@ function treeView() {
   const leavesUnder = id => S.kids[id] ? S.kids[id].flatMap(leavesUnder) : (isWP(S.byId[id]) ? [S.byId[id]] : []);
   const counts = id => { const l = leavesUnder(id); return [l.filter(x => x.status === 'done').length, l.length]; };
   const leaf = x => `<li class="tleaf ${x.status}" data-id="${esc(x.id)}" title="${esc(statusLabel(x.status))}">
-      <span class="sd"></span><span class="tid">${esc(x.id)}</span><span class="tt">${esc(x.title)}${x.status === 'done' ? ' ✓' : ''}</span>
+      <span class="sd"></span><span class="tid">${esc(x.id)}</span><span class="tt">${esc(x.title)}${x.status === 'done' ? ' ✓' : ''} ${envTag(x)}</span>
       ${x.owner_id ? av(x.owner_id) : ''}</li>`;
   const list = id => '<ul class="tlist">' + [...(S.kids[id] || [])].sort((a, b) => S.byId[a].sort_order - S.byId[b].sort_order).map(k => {
     const x = S.byId[k];
@@ -533,7 +543,7 @@ function card(x) {
       ${x.owner_id ? `<span class="own" title="Owner: ${esc(name(x.owner_id))}">${av(x.owner_id)}${first(x.owner_id)}</span>`
                    : '<span class="own none" title="Nobody owns this yet">No owner</span>'}
       ${working.length ? `<span class="wk" title="Working on it now: ${esc(working.map(name).join(', '))}"><span class="dot"></span>Working<span class="stack">${working.map(m => av(m)).join('')}</span></span>` : ''}
-      <span class="sp"></span>
+      ${envTag(x)}<span class="sp"></span>
       ${nc ? `<span class="faint">💬 ${nc}</span>` : ''}
       ${nb ? `<span class="pill red">${nb} blocker${nb > 1 ? 's' : ''}</span>` : ''}</div></div>`;
 }
@@ -593,6 +603,7 @@ function drawer() {
 
     <h4>Details</h4>
     <div class="dl">
+      <dt>Hardware or sim<span class="role">Where the work happens</span></dt><dd class="envseg">${Object.entries(ENV).map(([k, [l, t]]) => `<button data-env="${k}" title="${esc(t)}" class="${envOf(x) === k ? 'on' : ''}">${l}</button>`).join('')}${envOf(x) ? '<button data-env="" title="Clear">Not set</button>' : '<span class="faint" style="align-self:center">Not set</span>'}</dd>
       ${x.milestone ? `<dt>Milestone</dt><dd>${esc(x.milestone)}</dd>` : ''}
       <dt>Planned weeks<span class="role">Spring or fall schedule</span></dt><dd class="row"><select id="ssem"><option value="spring" ${semOf(x) === 'spring' ? 'selected' : ''}>Spring</option><option value="fall" ${semOf(x) === 'fall' ? 'selected' : ''}>Fall</option></select>
         <input id="sw" value="${esc(d.planned_weeks || '')}" placeholder="e.g. W3-W5" style="width:100px">
@@ -633,10 +644,16 @@ function closeDrawer() { S.open = null; $wrap.classList.remove('open'); }
 
 // ---------- events ----------
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del],[data-delwbs],[data-addunder],[data-person]');
+  const t = e.target.closest('[data-tab],[data-id],[data-goto],[data-status],[data-act],[data-resolve],[data-del],[data-delwbs],[data-addunder],[data-person],[data-env],[data-envf]');
   if (!t) return;
   const id = S.open;
-  if (t.dataset.person !== undefined) { S.person = t.dataset.person; render(); }
+  if (t.dataset.envf !== undefined) { S.envf = t.dataset.envf; render(); }
+  else if (t.dataset.env !== undefined) {
+    const det = { ...(S.byId[id].details || {}) };
+    if (t.dataset.env) det.env = t.dataset.env; else delete det.env;
+    run(db.from('wbs').update({ details: det }).eq('id', id));
+  }
+  else if (t.dataset.person !== undefined) { S.person = t.dataset.person; render(); }
   else if (t.dataset.tab) { S.tab = t.dataset.tab; try { localStorage.setItem('tab', S.tab); } catch {} render(); }
   else if (t.dataset.id || t.dataset.goto) { S.open = t.dataset.id || t.dataset.goto; drawer(); }
   else if (t.dataset.status) setStatus(id, t.dataset.status);
