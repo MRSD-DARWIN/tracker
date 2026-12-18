@@ -469,7 +469,10 @@ function scheduleView() {
   }
   html += '</div></div>';
   html += `<div class="gmlist">${(sched.milestones || []).map((m, i) => `<div><b>◆${i + 1}</b>${esc(m.week === 'WB' ? 'Before W1' : m.week)}: ${esc(m.title)}</div>`).join('')}</div>`;
-  if (unscheduled.length) html += `<div class="unsched">Not on the spring schedule: ${unscheduled.map(x => `<a data-id="${esc(x.id)}">${esc(x.id)} ${esc(x.title)}</a>`).join(', ')}. Set planned weeks in a package's details to add it.</div>`;
+  const fall = unscheduled.filter(x => x.details?.deferred === 'fall'), other = unscheduled.filter(x => x.details?.deferred !== 'fall');
+  const links = l => l.map(x => `<a data-id="${esc(x.id)}">${esc(x.id)} ${esc(x.title)}</a>`).join(', ');
+  if (fall.length) html += `<div class="unsched"><b>Moved to fall:</b> ${links(fall)}.</div>`;
+  if (other.length) html += `<div class="unsched">Not on the spring schedule: ${links(other)}. Set planned weeks in a package's details to add it.</div>`;
   if (!(sched.milestones || []).length && !S.wbs.some(x => x.details?.planned_weeks)) html = `<div class="center muted">No schedule loaded yet. Run supabase/003_schedule_seed.sql in the Supabase SQL Editor.</div>`;
   return html;
 }
@@ -576,7 +579,7 @@ function drawer() {
       ${x.milestone ? `<dt>Milestone</dt><dd>${esc(x.milestone)}</dd>` : ''}
       <dt>Planned weeks<span class="role">Schedule page</span></dt><dd class="row"><input id="sw" value="${esc(d.planned_weeks || '')}" placeholder="e.g. W3-W5 or WB-W1" style="width:120px">
         <input id="sc" value="${esc(d.crew || '')}" placeholder="Planned crew, e.g. Andrew + 2 hardware members" style="flex:1;min-width:160px">
-        <button data-act="save-sched">Save</button>${d.weeks_inferred ? '<span class="faint">weeks inferred, not from the dictionary</span>' : ''}</dd>
+        <button data-act="save-sched">Save</button>${d.weeks_inferred ? '<span class="faint">weeks inferred, not from the dictionary</span>' : ''}${d.deferred === 'fall' ? '<span class="pill">moved to fall</span>' : ''}</dd>
       <dt>Started</dt><dd>${esc(x.actual_start || 'Not yet')}</dd>
       <dt>Finished</dt><dd>${esc(x.actual_finish || 'Not yet')}</dd>
       ${d.effort_hours ? `<dt>Effort</dt><dd>${esc(d.effort_hours)} h</dd>` : ''}
